@@ -1,29 +1,27 @@
 import 'dart:async';
+import '/core/services/services.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:custom_keyboard/core/global_keys/global_keys.dart';
-import '../../keyboard_maps.dart';
-import '../enums/keyboard_enums.dart';
+import '/core/global_keys/global_keys.dart';
+import '/core/enums/keyboard_enums.dart';
 
 class KeyboardService extends GetxService {
   final showKeyboard = false.obs;
-  final RxBool isCaps = false.obs;
-  final Rx<KeyboardLanguage> currentLanguage = KeyboardLanguage.english.obs;
-  final Rx<KeyboardMode> currentMode = KeyboardMode.letters.obs;
-
+  final capsState = CapsState.small.obs;
+  final currentLanguage = KeyboardLanguage.english.obs;
+  final currentMode = KeyboardMode.letters.obs;
   TextEditingController? _activeController;
   FocusNode? activeFocus;
   Timer? _backspaceTimer;
+  List<String> get currentKeys {
+    final languageKey = currentLanguage.value.name;
+    final modeKey = currentMode.value.name;
+    final data = KeyboardLanguageService.data;
+    final keys = data[languageKey]?[modeKey];
+    if (keys == null) return [];
+    return List<String>.from(keys);
+  }
 
-  List<String> get currentKeys =>
-      keyboardKeys[currentLanguage.value]![currentMode.value]!;
-
-  TextDirection get textDirection =>
-      currentLanguage.value == KeyboardLanguage.urdu
-      ? TextDirection.rtl
-      : TextDirection.ltr;
-
-  // Keyboard control
   void openKeyboardFor(TextEditingController controller, FocusNode focus) {
     _activeController = controller;
     activeFocus = focus;
@@ -49,79 +47,55 @@ class KeyboardService extends GetxService {
     final offset = renderBox.localToGlobal(Offset.zero);
     final size = renderBox.size;
     final rect = Rect.fromLTWH(offset.dx, offset.dy, size.width, size.height);
-    if (!rect.contains(tapPosition)) {
-      closeKeyboard();
+    if (!rect.contains(tapPosition)) closeKeyboard();
+  }
+
+  void insertText(String text) {
+    if (_activeController == null) return;
+    final sel = _activeController!.selection;
+    final full = _activeController!.text;
+    final start = sel.start >= 0 ? sel.start : full.length;
+    final end = sel.end >= 0 ? sel.end : full.length;
+
+    _activeController!.value = TextEditingValue(
+      text: full.replaceRange(start, end, text),
+      selection: TextSelection.collapsed(offset: start + text.length),
+    );
+
+    if (capsState.value == CapsState.firstCapital) {
+      capsState.value = CapsState.small;
     }
   }
 
-  // Text operations
-  void insertText(String text) {
-    final activeController = _activeController;
-    if (activeController == null) return;
-    final sel = activeController.selection;
-    final full = activeController.text;
-    final start = (sel.start >= 0) ? sel.start : full.length;
-    final end = (sel.end >= 0) ? sel.end : full.length;
-    final newText = full.replaceRange(start, end, text);
-    final newOffset = start + text.length;
-    activeController.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(offset: newOffset),
-    );
-  }
-
   void backspace() {
-    final activeController = _activeController;
-    if (activeController == null) return;
-    final sel = activeController.selection;
-    final full = activeController.text;
-    final start = (sel.start >= 0) ? sel.start : full.length;
-    final end = (sel.end >= 0) ? sel.end : full.length;
+    if (_activeController == null) return;
+    final sel = _activeController!.selection;
+    final full = _activeController!.text;
+    final start = sel.start >= 0 ? sel.start : full.length;
+    final end = sel.end >= 0 ? sel.end : full.length;
+
     if (start != end) {
-      final newText = full.replaceRange(start, end, '');
-      activeController.value = TextEditingValue(
-        text: newText,
+      _activeController!.value = TextEditingValue(
+        text: full.replaceRange(start, end, ''),
         selection: TextSelection.collapsed(offset: start),
       );
       return;
     }
+
     if (start == 0) return;
-    final delStart = start - 1;
-    final newText = full.replaceRange(delStart, start, '');
-    activeController.value = TextEditingValue(
-      text: newText,
-      selection: TextSelection.collapsed(offset: delStart),
+    _activeController!.value = TextEditingValue(
+      text: full.replaceRange(start - 1, start, ''),
+      selection: TextSelection.collapsed(offset: start - 1),
     );
-  }
-
-  void moveCursorLeft() {
-    final activeController = _activeController;
-    if (activeController == null) return;
-    final start = (activeController.selection.start >= 0)
-        ? activeController.selection.start
-        : activeController.text.length;
-    final pos = (start <= 0) ? 0 : start - 1;
-    activeController.selection = TextSelection.collapsed(offset: pos);
-  }
-
-  void moveCursorRight() {
-    final activeController = _activeController;
-    if (activeController == null) return;
-    final start = (activeController.selection.start >= 0)
-        ? activeController.selection.start
-        : activeController.text.length;
-    final pos = (start >= activeController.text.length)
-        ? activeController.text.length
-        : start + 1;
-    activeController.selection = TextSelection.collapsed(offset: pos);
   }
 
   void startBackspaceHold() {
     backspace();
     _backspaceTimer?.cancel();
-    _backspaceTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
-      backspace();
-    });
+    _backspaceTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (_) => backspace(),
+    );
   }
 
   void stopBackspaceHold() {
@@ -129,19 +103,22 @@ class KeyboardService extends GetxService {
     _backspaceTimer = null;
   }
 
+  void toggleCapsState() {
+    capsState.value =
+        CapsState.values[(capsState.value.index + 1) % CapsState.values.length];
+  }
+
   void switchLanguage() {
-    final next =
+    currentLanguage.value =
         KeyboardLanguage.values[(currentLanguage.value.index + 1) %
             KeyboardLanguage.values.length];
-    currentLanguage.value = next;
-    isCaps.value = false;
+    capsState.value = CapsState.small;
   }
 
   void switchMode() {
-    final next = KeyboardMode
+    currentMode.value = KeyboardMode
         .values[(currentMode.value.index + 1) % KeyboardMode.values.length];
-    currentMode.value = next;
-    isCaps.value = false;
+    capsState.value = CapsState.small;
   }
 
   @override
