@@ -4,7 +4,6 @@ import 'package:get/get.dart';
 class HomeController extends GetxController {
   final TextEditingController firstNameController = TextEditingController();
   final FocusNode firstFocus = FocusNode();
-
   final TextEditingController lastNameController = TextEditingController();
   final FocusNode lastFocus = FocusNode();
 

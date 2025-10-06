@@ -1,41 +1,14 @@
-import '/core/common_widgets/common_widgets.dart';
+import '/core/constants/constants.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '/core/services/keyboard_service.dart';
+import '/core/services/services.dart';
+import 'buttons.dart';
 
 class AppKeyboard extends StatelessWidget {
   AppKeyboard({super.key});
 
   final KeyboardService _service = Get.find<KeyboardService>();
-  final RxBool _isCaps = false.obs;
-  final List<String> keys = const [
-    'q',
-    'w',
-    'e',
-    'r',
-    't',
-    'y',
-    'u',
-    'i',
-    'o',
-    'p',
-    'a',
-    's',
-    'd',
-    'f',
-    'g',
-    'h',
-    'j',
-    'k',
-    'l',
-    'z',
-    'x',
-    'c',
-    'v',
-    'b',
-    'n',
-    'm',
-  ];
+  final List<int> _keysPerRow = [10, 9, 7];
 
   @override
   Widget build(BuildContext context) {
@@ -44,35 +17,79 @@ class AppKeyboard extends StatelessWidget {
       padding: const EdgeInsets.only(top: 8, bottom: 24, left: 8, right: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        spacing: 8,
         children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final k in keys)
-                Obx(
-                  () => _KeyCap(
-                    label: _isCaps.value ? k.toUpperCase() : k,
-                    onTap: () => _service.insertText(
-                      _isCaps.value ? k.toUpperCase() : k,
+          Obx(() {
+            List<Widget> rows = [];
+            int currentIndex = 0;
+            for (int row = 0; row < _keysPerRow.length; row++) {
+              int count = _keysPerRow[row];
+              List<Widget> rowKeys = [];
+              if (row == _keysPerRow.length - 1) {
+                rowKeys.add(
+                  Obx(
+                    () => IconActionButton(
+                      onTap: () => _service.isCaps.toggle(),
+                      icon: _service.isCaps.value
+                          ? Icons.lock
+                          : Icons.lock_open,
                     ),
                   ),
+                );
+              }
+              for (
+                int i = 0;
+                i < count && currentIndex < _service.currentKeys.length;
+                i++
+              ) {
+                final key = _service.currentKeys[currentIndex++];
+                rowKeys.add(
+                  Obx(
+                    () => _KeyCap(
+                      label: _service.isCaps.value ? key.toUpperCase() : key,
+                      onTap: () => _service.insertText(
+                        _service.isCaps.value ? key.toUpperCase() : key,
+                      ),
+                    ),
+                  ),
+                );
+              }
+              if (row == _keysPerRow.length - 1) {
+                rowKeys.add(
+                  GestureDetector(
+                    onTapDown: (_) => _service.startBackspaceHold(),
+                    onTapUp: (_) => _service.stopBackspaceHold(),
+                    onTapCancel: () => _service.stopBackspaceHold(),
+                    child: IconActionButton(
+                      onTap: _service.backspace,
+                      icon: Icons.backspace,
+                    ),
+                  ),
+                );
+              }
+
+              rows.add(
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: rowKeys,
+                  ),
                 ),
-            ],
-          ),
+              );
+            }
+
+            return Directionality(
+              textDirection: _service.textDirection,
+              child: Column(children: rows),
+            );
+          }),
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 8,
             children: [
-              Obx(
-                () => IconActionButton(
-                  onTap: () {
-                    _isCaps.toggle();
-                  },
-                  icon: _isCaps.value ? Icons.lock : Icons.lock_open,
-                ),
+              IconActionButton(
+                onTap: _service.switchLanguage,
+                icon: Icons.language,
               ),
               Expanded(
                 child: _KeyCap(
@@ -81,15 +98,7 @@ class AppKeyboard extends StatelessWidget {
                   onTap: () => _service.insertText(' '),
                 ),
               ),
-              GestureDetector(
-                onTapDown: (_) => _service.startBackspaceHold(),
-                onTapUp: (_) => _service.stopBackspaceHold(),
-                onTapCancel: () => _service.stopBackspaceHold(),
-                child: IconActionButton(
-                  onTap: _service.backspace,
-                  icon: Icons.backspace,
-                ),
-              ),
+
               TextButton(
                 onPressed: _service.closeKeyboard,
                 child: Text(
@@ -112,14 +121,18 @@ class _KeyCap extends StatelessWidget {
   final int flex;
   final VoidCallback onTap;
   const _KeyCap({required this.label, required this.onTap, this.flex = 1});
+
   @override
   Widget build(BuildContext context) {
-    final width = (flex == 6) ? 240.0 : 36.0;
+    final width = (flex == 6)
+        ? context.screenWidth * 0.16
+        : context.screenWidth * 0.084;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: width,
         height: 48,
+        margin: const EdgeInsets.symmetric(horizontal: 2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),

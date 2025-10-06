@@ -1,14 +1,29 @@
 import 'dart:async';
-import 'package:custom_keyboard/core/global_keys/global_keys.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:custom_keyboard/core/global_keys/global_keys.dart';
+import '../../keyboard_maps.dart';
+import '../enums/keyboard_enums.dart';
 
 class KeyboardService extends GetxService {
   final showKeyboard = false.obs;
+  final RxBool isCaps = false.obs;
+  final Rx<KeyboardLanguage> currentLanguage = KeyboardLanguage.english.obs;
+  final Rx<KeyboardMode> currentMode = KeyboardMode.letters.obs;
+
   TextEditingController? _activeController;
   FocusNode? activeFocus;
   Timer? _backspaceTimer;
 
+  List<String> get currentKeys =>
+      keyboardKeys[currentLanguage.value]![currentMode.value]!;
+
+  TextDirection get textDirection =>
+      currentLanguage.value == KeyboardLanguage.urdu
+      ? TextDirection.rtl
+      : TextDirection.ltr;
+
+  // Keyboard control
   void openKeyboardFor(TextEditingController controller, FocusNode focus) {
     _activeController = controller;
     activeFocus = focus;
@@ -39,6 +54,7 @@ class KeyboardService extends GetxService {
     }
   }
 
+  // Text operations
   void insertText(String text) {
     final activeController = _activeController;
     if (activeController == null) return;
@@ -111,6 +127,21 @@ class KeyboardService extends GetxService {
   void stopBackspaceHold() {
     _backspaceTimer?.cancel();
     _backspaceTimer = null;
+  }
+
+  void switchLanguage() {
+    final next =
+        KeyboardLanguage.values[(currentLanguage.value.index + 1) %
+            KeyboardLanguage.values.length];
+    currentLanguage.value = next;
+    isCaps.value = false;
+  }
+
+  void switchMode() {
+    final next = KeyboardMode
+        .values[(currentMode.value.index + 1) % KeyboardMode.values.length];
+    currentMode.value = next;
+    isCaps.value = false;
   }
 
   @override
